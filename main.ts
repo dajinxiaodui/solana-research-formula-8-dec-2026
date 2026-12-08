@@ -6,7 +6,7 @@
 // no input files. The grader's gate requires 1-600 UTF-8 characters of
 // non-whitespace text; the program checks that before writing.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const FORMULA: string =
@@ -23,16 +23,36 @@ const FORMULA: string =
 const OUT_DIR: string = process.env.OUTPUT_DIR ?? "/output";
 const OUT_PATH: string = join(OUT_DIR, "entry.txt");
 
-function main(): void {
-  const chars: number = [...FORMULA].length;
+function validateFormula(text: string): number {
+  const chars: number = [...text].length;
   if (chars < 1 || chars > 600) {
     throw new Error(`formula must be 1-600 characters, got ${chars}`);
   }
-  if (FORMULA.trim().length === 0) {
+  if (text.trim().length === 0) {
     throw new Error("formula must not be only whitespace");
   }
+  if (text !== text.trim()) {
+    throw new Error("formula must not start or end with whitespace");
+  }
+  for (const ch of text) {
+    const code: number = ch.codePointAt(0) ?? 0;
+    if (code < 0x20 && ch !== "\t") {
+      throw new Error(`formula contains control character U+${code.toString(16).padStart(4, "0")}`);
+    }
+  }
+  return chars;
+}
+
+function main(): void {
+  const chars: number = validateFormula(FORMULA);
   mkdirSync(OUT_DIR, { recursive: true });
   writeFileSync(OUT_PATH, FORMULA, "utf8");
+  // Read back what was written: a short write or encoding slip must fail
+  // here, at run time, instead of silently reaching the grader.
+  const written: string = readFileSync(OUT_PATH, "utf8");
+  if (written !== FORMULA) {
+    throw new Error(`read-back mismatch: wrote ${chars} chars, file holds ${[...written].length}`);
+  }
   console.log(`wrote ${chars} characters to ${OUT_PATH}`);
 }
 
